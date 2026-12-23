@@ -2189,6 +2189,27 @@ mod tests {
     }
 
     #[test]
+    fn chat_template_receives_none_for_absent_tools_and_documents() {
+        let mut request = sample_request(vec![ChatMessage::text(ChatRole::User, "Hi")]);
+        // Olmo-3-7B-Instruct chooses its system prompt with this guard.
+        let template = concat!(
+            "{% if tools is none %}You do not currently have access to any functions. ",
+            "<functions></functions>{% else %}<functions>{{ tools | tojson }}</functions>{% endif %}",
+            "{% if documents is not none %}{{ documents | tojson }}{% endif %}",
+        );
+        assert_eq!(
+            render(Some(template), &request).unwrap(),
+            "You do not currently have access to any functions. <functions></functions>"
+        );
+
+        request.chat_options.template_kwargs.insert("tools".to_string(), json!([]));
+        assert_eq!(
+            render(Some(template), &request).unwrap(),
+            "<functions>[]</functions>"
+        );
+    }
+
+    #[test]
     fn chat_template_exposes_tools_to_templates_for_any_tool_choice() {
         let mut request = sample_request(vec![ChatMessage::text(ChatRole::User, "hello")]);
         let tools = vec![ChatTool {

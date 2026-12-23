@@ -72,6 +72,14 @@ fn build_environment(template: String) -> Result<Environment<'static>> {
     env.add_template_owned("chat".to_owned(), template)?;
 
     env.set_unknown_method_callback(minijinja_contrib::pycompat::unknown_method_callback);
+    // Transformers defaults both to None. Request fields and template kwargs
+    // take precedence over these defaults.
+    env.add_global("tools", Value::from(()));
+    env.add_global("documents", Value::from(()));
+    // MiniJinja can iterate over none, but Jinja's iterable guard rejects it.
+    env.add_test("iterable", |value: &Value| {
+        !value.is_none() && minijinja::tests::is_iterable(value)
+    });
     env.add_filter("tojson", hf_tojson_filter);
     env.add_filter("length", length);
     env.add_filter("count", length);
@@ -94,8 +102,7 @@ fn build_environment(template: String) -> Result<Environment<'static>> {
 }
 
 /// Jinja2's `length` filter (alias `count`), which is Python's `len`: an
-/// undefined value has length 0, so templates may guard an absent `tools` with
-/// `tools | length > 0`. Other values keep MiniJinja's behavior.
+/// undefined value has length 0. Other values keep MiniJinja's behavior.
 fn length(value: &Value) -> std::result::Result<usize, MinijinjaError> {
     if value.is_undefined() {
         return Ok(0);
