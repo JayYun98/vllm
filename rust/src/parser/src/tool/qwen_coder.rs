@@ -606,6 +606,16 @@ mod tests {
     }
 
     #[test]
+    fn qwen_coder_preserves_exact_integer_arguments() {
+        let call = build_tool_call("add", &[("x", "9007199254740993.0"), ("y", "1e-400")]);
+        let output = collect_stream(&mut parser(), &split_by_chars(&call, 1));
+        assert_eq!(
+            serde_json::from_str::<Value>(&output.calls()[0].arguments).unwrap(),
+            json!({"x": 9007199254740993_u64, "y": "1e-400"})
+        );
+    }
+
+    #[test]
     fn qwen_coder_parse_complete_converts_schema_types() {
         let mut parser = parser();
         let output = parser

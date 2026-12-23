@@ -411,9 +411,33 @@ pub(crate) fn convert_integer_text(value: &str) -> Option<Value> {
 /// Convert a float spelling with an integral value (`3.0`) to a JSON integer, since JSON Schema
 /// counts any number with a zero fractional part as an `integer`.
 fn convert_integral_float_text(value: &str) -> Option<Value> {
-    let number = without_digit_separators(value.trim())?.parse::<f64>().ok()?;
-    let in_range = number >= i64::MIN as f64 && number < i64::MAX as f64;
-    (number.fract() == 0.0 && in_range).then(|| Value::Number(Number::from(number as i64)))
+    let value = without_digit_separators(value.trim())?;
+    let (mantissa, exponent) = match value.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, exponent.parse::<i64>().ok()?),
+        None => (value.as_ref(), 0),
+    };
+    let unsigned = mantissa.strip_prefix(['+', '-']).unwrap_or(mantissa);
+    let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    let digits = [whole, fraction].concat();
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+
+    // Cancel trailing zeros before applying the exponent. A negative power
+    // left over means the value has a fractional part, even if f64 rounds it away.
+    let significant = digits.trim_end_matches('0');
+    if significant.is_empty() {
+        return Some(Value::from(0));
+    }
+    let power = exponent.checked_add(whole.len() as i64 - significant.len() as i64)?;
+    let magnitude = significant.parse::<i128>().ok()?;
+    let number = magnitude.checked_mul(10_i128.checked_pow(power.try_into().ok()?)?)?;
+    Number::from_i128(if mantissa.starts_with('-') {
+        -number
+    } else {
+        number
+    })
+    .map(Value::Number)
 }
 
 /// Convert raw text to a JSON number, as for a `number` parameter.
@@ -684,8 +708,30 @@ mod tests {
         assert_eq!(params.convert("count", text("3.0")), json!(3));
         assert_eq!(params.convert("count", text(" -2.0 ")), json!(-2));
         assert_eq!(params.convert("count", text("1_000.0")), json!(1000));
+        assert_eq!(params.convert("count", text("1.23E+2")), json!(123));
+        assert_eq!(params.convert("count", text("1200e-2")), json!(12));
+        assert_eq!(params.convert("count", text("-0e-400")), json!(0));
+        assert_eq!(
+            params.convert("count", text("-9223372036854775808.0")),
+            json!(i64::MIN)
+        );
+        assert_eq!(
+            params.convert("count", text("18446744073709551615e0")),
+            json!(u64::MAX)
+        );
         assert_eq!(params.convert("either", text("3.5")), json!(3.5));
-        for invalid in ["3.5", "inf", "NaN", "1e300"] {
+        for invalid in [
+            "3.5",
+            "inf",
+            "NaN",
+            "1e300",
+            "1.00000000000000001",
+            "-9223372036854775809.0",
+            "18446744073709551616e0",
+            "1e-9223372036854775808",
+            "1.2.3",
+            ".e0",
+        ] {
             assert_eq!(params.convert("count", text(invalid)), json!(invalid));
         }
     }
