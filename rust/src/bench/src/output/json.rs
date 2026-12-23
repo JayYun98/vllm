@@ -927,10 +927,45 @@ mod tests {
     }
 
     #[test]
+    fn pooling_goodput_counts_successful_requests_within_the_latency_limit() {
+        let config = config(&["--backend", "openai-embeddings", "--goodput", "e2el:1000"]);
+        let mut outputs = outputs();
+        outputs[0].num_input_sequences = 4;
+        outputs.push(RequestFuncOutput {
+            success: false,
+            latency: 0.1,
+            ..Default::default()
+        });
+        let metrics = calculate_embedding_metrics(
+            &outputs,
+            2.0,
+            &config.selected_percentiles,
+            config.goodput.e2el_ms,
+        );
+        let json = build_result_json(
+            &config,
+            "org/model",
+            &metrics,
+            &[],
+            &outputs,
+            2.0,
+            "20261104-120000",
+            None,
+        );
+        assert_eq!(json["request_throughput"], 1.0);
+        assert_eq!(json["request_goodput"], 0.5);
+    }
+
+    #[test]
     fn test_pooling_result_json_has_python_keys() {
         let config = config(&["--backend", "openai-embeddings"]);
         let outputs = outputs();
-        let metrics = calculate_embedding_metrics(&outputs, 2.0, &config.selected_percentiles);
+        let metrics = calculate_embedding_metrics(
+            &outputs,
+            2.0,
+            &config.selected_percentiles,
+            config.goodput.e2el_ms,
+        );
         let json = build_result_json(
             &config,
             "org/model",

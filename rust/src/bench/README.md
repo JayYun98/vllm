@@ -466,7 +466,7 @@ Pooling backends are non-streaming and report E2EL (end-to-end latency) only. Us
 - **E2EL** (End-to-End Latency) — total request latency
 - **Throughput** — requests/sec, output tokens/sec, peak output tokens/sec, total tokens/sec
 - **Concurrency** — peak concurrent requests
-- **Goodput** — requests/sec meeting all specified SLOs (with `--goodput`)
+- **Goodput** — successful requests/sec meeting all specified SLOs (with `--goodput`). Embedding, pooling and rerank backends support only end-to-end latency, e.g. `--goodput e2el:100`. A batch counts as one request.
 
 ### Pooling / embedding backends
 
@@ -596,7 +596,7 @@ Merged into the request body. Only effective with generation backends (`vllm`, `
 | `--percentile-metrics` | `ttft,tpot,itl,e2el` | Metrics for percentile reporting (pooling defaults to `e2el` only) |
 | `--metric-percentiles` | `99` | Percentile values to compute |
 | `--sweep-summary-percentiles` | — | Extra percentiles for sweep summary tables (auto-added to computed set) |
-| `--goodput` | — | SLO pairs for goodput (`ttft:100 tpot:50 e2el:500`, values in ms) |
+| `--goodput` | — | SLO pairs for goodput (`ttft:100 tpot:50 e2el:500`, values in ms; pooling: `e2el` only) |
 | `--disable-tqdm` | `false` | Disable progress bar |
 | `--label` | — | Label prefix for result files |
 | `--metadata` | — | Key-value metadata (`KEY=VALUE`, repeatable) |

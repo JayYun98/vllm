@@ -552,6 +552,7 @@ pub struct BenchServeArgs {
 
     // --- Goodput ---
     /// Service level objectives for goodput as "KEY:VALUE" pairs (e.g. ttft:100 tpot:50 e2el:500).
+    /// Pooling backends support only e2el, measured per request, not per input.
     /// Values are in milliseconds.
     #[arg(long = "goodput", num_args = 1..)]
     pub goodput: Option<Vec<String>>,

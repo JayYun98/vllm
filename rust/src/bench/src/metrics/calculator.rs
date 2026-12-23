@@ -322,6 +322,7 @@ pub fn calculate_embedding_metrics(
     outputs: &[RequestFuncOutput],
     dur_s: f64,
     selected_percentiles: &[f64],
+    e2el_slo_ms: Option<f64>,
 ) -> BenchmarkMetrics {
     let mut total_input: usize = 0;
     let mut total_input_sequences: usize = 0;
@@ -383,7 +384,10 @@ pub fn calculate_embedding_metrics(
         total_output: 0,
         request_throughput: completed as f64 / dur_s,
         input_sequence_throughput: total_input_sequences as f64 / dur_s,
-        request_goodput: 0.0,
+        // Pooling SLOs count successful requests, not the inputs in each batch.
+        request_goodput: e2el_slo_ms.map_or(0.0, |slo| {
+            sorted_e2els.partition_point(|&latency| latency * 1000.0 <= slo) as f64 / dur_s
+        }),
         input_throughput: total_input as f64 / dur_s,
         output_throughput: 0.0,
         total_token_throughput: total_input as f64 / dur_s,

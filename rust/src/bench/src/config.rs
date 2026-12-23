@@ -361,6 +361,11 @@ impl BenchConfig {
 
         // Parse goodput SLOs
         let goodput = parse_goodput(&args.goodput)?;
+        if args.backend.is_pooling() && (goodput.ttft_ms.is_some() || goodput.tpot_ms.is_some()) {
+            return Err(BenchError::Config(
+                "Pooling backends only support the e2el objective for --goodput".into(),
+            ));
+        }
 
         // Parse ramp-up config
         let ramp_up = parse_ramp_up(args)?;
@@ -1289,6 +1294,24 @@ mod tests {
                 .hf_output_len,
             Some(32)
         );
+    }
+
+    #[test]
+    fn pooling_rejects_generation_goodput_objectives() {
+        for metric in ["ttft:10", "tpot:20"] {
+            let args = parse_args([
+                "vllm-bench",
+                "--model",
+                "org/model",
+                "--backend",
+                "vllm-pooling",
+                "--goodput",
+                "e2el:100",
+                metric,
+            ]);
+            let err = BenchConfig::from_args(&args).unwrap_err();
+            assert!(err.to_string().contains("e2el"), "{err}");
+        }
     }
 
     #[test]
