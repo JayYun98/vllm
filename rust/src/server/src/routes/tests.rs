@@ -20109,6 +20109,32 @@ mod beam_search {
         engine_task.abort_and_join().await;
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[serial]
+    async fn completions_beam_search_echoes_without_submitting_steps() {
+        let (mut app, engine_task, mut events) = beam_test_app(two_step_script).await;
+        let (status, body) = post_json(
+            &mut app,
+            "/v1/completions",
+            json!({"prompt": ["hi", "yo"], "max_tokens": 0, "n": 2, "use_beam_search": true,
+                "echo": true, "add_special_tokens": false}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let choices = body["choices"].as_array().unwrap();
+        assert_eq!(choices.len(), 2);
+        for (i, prompt) in ["hi", "yo"].iter().enumerate() {
+            assert_eq!(choices[i]["index"], i);
+            assert_eq!(choices[i]["text"], *prompt);
+            assert_eq!(choices[i]["finish_reason"], "length");
+        }
+        assert_eq!(body["usage"]["prompt_tokens"], 4);
+        assert_eq!(body["usage"]["completion_tokens"], 0);
+        assert_eq!(body["usage"]["total_tokens"], 4);
+        assert!(events.try_recv().is_err());
+        engine_task.abort_and_join().await;
+    }
+
     /// Logprobs lead with the token each beam took.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[serial]
@@ -20617,11 +20643,6 @@ mod beam_search {
                 &completion,
                 json!({"echo": true, "logprobs": 1}),
             ),
-            (
-                "/v1/completions",
-                &completion,
-                json!({"echo": true, "max_tokens": 0}),
-            ),
             ("/v1/completions", &completion, json!({"n": 0})),
             ("/v1/completions", &completion, json!({"top_p": 0.5})),
             ("/v1/completions", &completion, json!({"stop": ["x"]})),
@@ -20676,7 +20697,6 @@ mod beam_search {
         expect_test::expect![[r#"
             {"stream":true} -> null "Streaming is not currently supported with beam search"
             {"echo":true,"logprobs":1} -> "echo" "`echo` with `logprobs` is not supported with beam search because beam search does not compute prompt logprobs."
-            {"echo":true,"max_tokens":0} -> "max_tokens" "max_tokens=0 is not supported with beam search."
             {"n":0} -> "n" "n must be at least 1, got 0."
             {"top_p":0.5} -> "top_p" "`top_p` is not supported with beam search."
             {"stop":["x"]} -> "stop" "`stop` is not supported with beam search."

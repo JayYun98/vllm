@@ -538,11 +538,20 @@ impl TextLlm {
     /// a step fails. Dropping the future aborts the in-flight step requests.
     pub async fn beam_search(
         &self,
-        request: TextRequest,
+        mut request: TextRequest,
         params: BeamSearchParams,
     ) -> Result<Vec<impl TextOutputStream + use<>>> {
         let render_start = Instant::now();
-        let prepared = self.prepare_beam_search(request, params)?;
+        // Prompt-only completions still validate a one-token step, but return
+        // the initial beam without submitting that step to the engine.
+        let prompt_only = request.sampling_params.max_tokens == Some(0);
+        if prompt_only {
+            request.sampling_params.max_tokens = Some(1);
+        }
+        let mut prepared = self.prepare_beam_search(request, params)?;
+        if prompt_only {
+            prepared.sampling.max_tokens = 0;
+        }
         METRICS.renderer.observe_request_render_duration(
             &self.served_model_name,
             RenderRequestType::Completion,

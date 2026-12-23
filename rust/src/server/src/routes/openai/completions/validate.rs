@@ -93,13 +93,6 @@ fn reject_unsupported_fields(request: &CompletionRequest) -> Result<(), ApiError
                  search does not compute prompt logprobs."
             );
         }
-        // TODO: Python returns the bare prompt as a single choice.
-        if request.max_tokens == Some(0) {
-            bail_invalid_request!(
-                param = "max_tokens",
-                "max_tokens=0 is not supported with beam search."
-            );
-        }
     }
 
     Ok(())

@@ -122,7 +122,7 @@ pub(super) fn prepare_completion_request(
             .and_then(|options| options.continuous_usage_stats)
             .unwrap_or(false);
     let include_prompt_logprobs = prompt_logprobs.is_some();
-    let max_tokens = if prompt_only {
+    let max_tokens = if prompt_only && beam_search.is_none() {
         Some(1)
     } else {
         Some(request.max_tokens.unwrap_or(DEFAULT_COMPLETION_MAX_TOKENS))
